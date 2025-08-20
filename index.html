@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AI Tutor</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+    }
+    #avatar {
+      border-radius: 50%;
+      border: 2px solid #ccc;
+      margin-bottom: 10px;
+    }
+    #answer {
+      font-size: 18px;
+      margin-top: 15px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <h2>AI Tutor</h2>
+
+  <textarea id="prompt" rows="4" cols="50" placeholder="Ask something..."></textarea><br><br>
+  <button onclick="askAI()">Ask</button>
+
+  <h3>Avatar</h3>
+  <img id="avatar" src="http://localhost:5000/avatar" width="120">
+
+  <h3>Answer</h3>
+  <p id="answer"></p>
+
+  <audio id="player"></audio>
+
+  <script>
+    async function askAI() {
+      const prompt = document.getElementById("prompt").value;
+
+      // Request backend
+      const response = await fetch("http://localhost:5000/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt })
+      });
+
+      const data = await response.json();
+
+      // Show answer text
+      document.getElementById("answer").innerText = data.text;
+
+      // Show avatar
+      document.getElementById("avatar").src = "http://localhost:5000" + data.avatar;
+
+      // Load and autoplay audio
+      const player = document.getElementById("player");
+      player.src = "http://localhost:5000" + data.audio;
+      player.play().catch(err => {
+        console.log("Autoplay blocked by browser. User must click play.", err);
+      });
+    }
+  </script>
+</body>
+</html>
+
