@@ -8,12 +8,12 @@ RUN apt-get update && apt-get install -y \
 # Install Ollama
 RUN curl -fsSL https://ollama.com/install.sh | sh
 
-# Install Piper (ONNX version via pip)
-RUN pip install piper-tts
+# Install Piper (ONNX version via pip) + Whisper
+RUN pip install piper-tts faster-whisper flask flask-cors
 
 # Install Python dependencies
 COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt || true
 
 # Create app directory
 WORKDIR /app

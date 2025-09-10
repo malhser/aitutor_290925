@@ -4,6 +4,7 @@ from flask import Flask, request, send_file, jsonify
 from flask_cors import CORS
 import tempfile
 import re
+from faster_whisper import WhisperModel
 
 app = Flask(__name__)
 CORS(app)
@@ -11,20 +12,21 @@ CORS(app)
 AVATAR_PATH = "static/avatar.png"
 VOICE_PATH = "voices/en_US-amy-medium.onnx"
 
+# Load Whisper STT model once
+stt_model = WhisperModel("small", device="cpu", compute_type="int8")
+
+
 def prepare_text_for_audio(text: str) -> str:
     """
     Clean text for Piper:
     - Remove symbols like * # etc.
     - Add pause simulation: comma → ~1s pause, period → ~2s pause
     """
-    # Remove stars or unwanted symbols
     clean = re.sub(r"[*#]", "", text)
-
-    # Add pauses (approx by dots → Piper interprets as silence)
-    clean = clean.replace(",", " ...")   # ~1 sec pause
-    clean = clean.replace(".", " ......")  # ~2 sec pause
-
+    clean = clean.replace(",", " ...")      # ~1 sec pause
+    clean = clean.replace(".", " ......")   # ~2 sec pause
     return clean
+
 
 @app.route("/generate", methods=["POST"])
 def generate():
@@ -49,7 +51,7 @@ def generate():
 
     # Step 3: Generate speech with Piper
     try:
-        audio_file = tempfile.NamedTemporaryFile(delete=False, suffix=".wav")
+        audio_file = tempfile.NamedTemporaryFile(delete=False, suffix=".wav", dir="/tmp")
         subprocess.run(
             ["piper", "--model", VOICE_PATH, "--output_file", audio_file.name],
             input=audio_text, text=True, check=True
@@ -58,18 +60,36 @@ def generate():
         return jsonify({"error": f"Piper failed: {str(e)}"}), 500
 
     return {
-        "text": answer,  # show original text with formatting
+        "text": answer,
         "audio": f"/audio/{os.path.basename(audio_file.name)}",
         "avatar": "/avatar"
     }
+
+
+@app.route("/stt", methods=["POST"])
+def stt():
+    """Convert uploaded audio file to text using Whisper"""
+    if "file" not in request.files:
+        return jsonify({"error": "No audio file uploaded"}), 400
+
+    audio_file = request.files["file"]
+    audio_path = "/tmp/input.wav"
+    audio_file.save(audio_path)
+
+    segments, _ = stt_model.transcribe(audio_path, beam_size=5)
+    text = " ".join([seg.text for seg in segments])
+    return jsonify({"text": text})
+
 
 @app.route("/audio/<filename>")
 def get_audio(filename):
     return send_file(f"/tmp/{filename}", mimetype="audio/wav")
 
+
 @app.route("/avatar")
 def get_avatar():
     return send_file(AVATAR_PATH, mimetype="image/png")
+
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000)

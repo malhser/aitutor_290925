@@ -4,20 +4,9 @@
   <meta charset="UTF-8">
   <title>AI Tutor</title>
   <style>
-    body {
-      font-family: Arial, sans-serif;
-      padding: 20px;
-    }
-    #avatar {
-      border-radius: 50%;
-      border: 2px solid #ccc;
-      margin-bottom: 10px;
-    }
-    #answer {
-      font-size: 18px;
-      margin-top: 15px;
-      line-height: 1.5;
-    }
+    body { font-family: Arial, sans-serif; padding: 20px; }
+    #avatar { border-radius: 50%; border: 2px solid #ccc; margin-bottom: 10px; }
+    #answer { font-size: 18px; margin-top: 15px; line-height: 1.5; }
   </style>
 </head>
 <body>
@@ -25,6 +14,7 @@
 
   <textarea id="prompt" rows="4" cols="50" placeholder="Ask something..."></textarea><br><br>
   <button onclick="askAI()">Ask</button>
+  <button onclick="startRecording()">🎤 Speak</button>
 
   <h3>Avatar</h3>
   <img id="avatar" src="http://localhost:5000/avatar" width="120">
@@ -32,33 +22,54 @@
   <h3>Answer</h3>
   <p id="answer"></p>
 
-  <audio id="player"></audio>
+  <audio id="player" controls></audio>
+  <button onclick="pauseAudio()">⏸ Pause</button>
+  <button onclick="resumeAudio()">▶ Resume</button>
 
   <script>
-    async function askAI() {
-      const prompt = document.getElementById("prompt").value;
-
-      // Request backend
+    async function askAI(promptText) {
+      const prompt = promptText || document.getElementById("prompt").value;
       const response = await fetch("http://localhost:5000/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt })
       });
-
       const data = await response.json();
 
-      // Show answer text
       document.getElementById("answer").innerText = data.text;
-
-      // Show avatar
       document.getElementById("avatar").src = "http://localhost:5000" + data.avatar;
 
-      // Load and autoplay audio
       const player = document.getElementById("player");
       player.src = "http://localhost:5000" + data.audio;
-      player.play().catch(err => {
-        console.log("Autoplay blocked by browser. User must click play.", err);
-      });
+      player.play();
+    }
+
+    // Pause/Resume
+    function pauseAudio() { document.getElementById("player").pause(); }
+    function resumeAudio() { document.getElementById("player").play(); }
+
+    // STT voice recording
+    let mediaRecorder, audioChunks = [];
+    async function startRecording() {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaRecorder = new MediaRecorder(stream);
+      audioChunks = [];
+
+      mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+      mediaRecorder.onstop = async () => {
+        const blob = new Blob(audioChunks, { type: "audio/wav" });
+        const formData = new FormData();
+        formData.append("file", blob, "voice.wav");
+
+        const res = await fetch("http://localhost:5000/stt", { method: "POST", body: formData });
+        const data = await res.json();
+
+        document.getElementById("prompt").value = data.text;
+        askAI(data.text); // auto-send to tutor
+      };
+
+      mediaRecorder.start();
+      setTimeout(() => mediaRecorder.stop(), 5000); // record 5s
     }
   </script>
 </body>
